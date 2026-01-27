@@ -5,11 +5,16 @@ import { HiOutlineExclamationCircle } from 'react-icons/hi';
 import { FaCheck, FaTimes } from 'react-icons/fa';
 
 export default function DashComments() {
+  // Fetch the current user from the Redux store
   const { currentUser } = useSelector((state) => state.user);
+  
+  // State to store comments, control pagination, and manage modal visibility
   const [comments, setComments] = useState([]);
   const [showMore, setShowMore] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [commentIdToDelete, setCommentIdToDelete] = useState('');
+
+  // Fetch initial comments when the component mounts
   useEffect(() => {
     const fetchComments = async () => {
       try {
@@ -18,29 +23,30 @@ export default function DashComments() {
         if (res.ok) {
           setComments(data.comments);
           if (data.comments.length < 9) {
-            setShowMore(false);
+            setShowMore(false); // Hide 'Show More' button if less than 9 comments
           }
         }
       } catch (error) {
         console.log(error.message);
       }
     };
+    
+    // Fetch comments only if the user is an admin
     if (currentUser.isAdmin) {
       fetchComments();
     }
   }, [currentUser._id]);
 
+  // Function to load more comments when 'Show More' is clicked
   const handleShowMore = async () => {
     const startIndex = comments.length;
     try {
-      const res = await fetch(
-        `/api/comment/getcomments?startIndex=${startIndex}`
-      );
+      const res = await fetch(`/api/comment/getcomments?startIndex=${startIndex}`);
       const data = await res.json();
       if (res.ok) {
         setComments((prev) => [...prev, ...data.comments]);
         if (data.comments.length < 9) {
-          setShowMore(false);
+          setShowMore(false); // Hide 'Show More' button if no more comments
         }
       }
     } catch (error) {
@@ -48,21 +54,16 @@ export default function DashComments() {
     }
   };
 
+  // Function to delete a comment
   const handleDeleteComment = async () => {
     setShowModal(false);
     try {
-      const res = await fetch(
-        `/api/comment/deleteComment/${commentIdToDelete}`,
-        {
-          method: 'DELETE',
-        }
-      );
+      const res = await fetch(`/api/comment/deleteComment/${commentIdToDelete}`, {
+        method: 'DELETE',
+      });
       const data = await res.json();
       if (res.ok) {
-        setComments((prev) =>
-          prev.filter((comment) => comment._id !== commentIdToDelete)
-        );
-        setShowModal(false);
+        setComments((prev) => prev.filter((comment) => comment._id !== commentIdToDelete));
       } else {
         console.log(data.message);
       }
@@ -73,6 +74,7 @@ export default function DashComments() {
 
   return (
     <div className='table-auto overflow-x-scroll md:mx-auto p-3 scrollbar scrollbar-track-slate-100 scrollbar-thumb-slate-300 dark:scrollbar-track-slate-700 dark:scrollbar-thumb-slate-500'>
+      {/* Display comments if the user is an admin and there are comments */}
       {currentUser.isAdmin && comments.length > 0 ? (
         <>
           <Table hoverable className='shadow-md'>
@@ -109,6 +111,7 @@ export default function DashComments() {
               </Table.Body>
             ))}
           </Table>
+          {/* Button to load more comments if available */}
           {showMore && (
             <button
               onClick={handleShowMore}
@@ -121,12 +124,9 @@ export default function DashComments() {
       ) : (
         <p>You have no comments yet!</p>
       )}
-      <Modal
-        show={showModal}
-        onClose={() => setShowModal(false)}
-        popup
-        size='md'
-      >
+      
+      {/* Confirmation modal for deleting comments */}
+      <Modal show={showModal} onClose={() => setShowModal(false)} popup size='md'>
         <Modal.Header />
         <Modal.Body>
           <div className='text-center'>

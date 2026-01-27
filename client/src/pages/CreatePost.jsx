@@ -98,17 +98,22 @@ export default function CreatePost() {
             }
           />
           <Select
-            onChange={(e) =>
-              setFormData({ ...formData, category: e.target.value })
-            }
-          >
-            <option value='uncategorized'>Select a category</option>
-            <option value='mongodb'>MongoDB</option>
-            <option value='express'>Express.js</option>
-            <option value='reactjs'>React.js</option>
-            <option value='nodejs'>Node.js</option>
-            <option value='nextjs'>Next.js</option>
-          </Select>
+  onChange={(e) =>
+    setFormData({ ...formData, category: e.target.value })
+  }
+>
+  <option value='uncategorized'>Select a category</option>
+  <option value='mongodb'>MongoDB</option>
+  <option value='express'>Express.js</option>
+  <option value='reactjs'>React.js</option>
+  <option value='nodejs'>Node.js</option>
+  <option value='nextjs'>Next.js</option>
+  <option value='javascript'>JavaScript</option>
+  <option value='java'>Java</option>
+  <option value='python'>JavaScript</option> 
+  <option value='python'>PHP</option> {/* Corrected to JavaScript */}
+</Select>
+
         </div>
         <div className='flex gap-4 items-center justify-between border-4 border-teal-500 border-dotted p-3'>
           <FileInput
