@@ -8,11 +8,15 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+client/node_modules
+client/dist
+
 dist
 dist-ssr
 *.local
 
 # Editor directories and files
+api/.env
 .vscode/*
 !.vscode/extensions.json
 .idea
@@ -23,4 +27,6 @@ dist-ssr
 *.sln
 *.sw?
 .env
+.env.*
+!.env.example
 .qodo

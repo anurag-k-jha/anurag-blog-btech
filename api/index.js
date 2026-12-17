@@ -10,13 +10,16 @@ import authRoutes from "./routes/auth.route.js";
 import postRoutes from "./routes/post.route.js";
 import commentRoutes from "./routes/comment.route.js";
 
-// Load environment variables for local development.
-// On Vercel, environment variables are supplied through Project Settings.
-dotenv.config();
-
-// Resolve the current file and project directories.
+// Load environment variables from the api/.env file.
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+dotenv.config({
+  path: path.join(__dirname, ".env"),
+});
+
+
+// Resolve the current file and project directories.
 const projectRoot = path.resolve(__dirname, "..");
 
 // Create Express application.
@@ -26,30 +29,42 @@ const app = express();
 let mongoConnectionPromise = null;
 
 const connectDB = async () => {
-  if (!process.env.MONGODB_URI) {
-    throw new Error("MONGODB_URI environment variable is missing.");
-  }
+  try {
+    // Check whether the environment variable exists.
+    if (!process.env.MONGODB_URI) {
+      throw new Error(
+        "MONGODB_URI is missing. Check the location and contents of api/.env"
+      );
+    }
 
-  if (mongoose.connection.readyState === 1) {
-    return;
-  }
+    // Reuse an existing connection.
+    if (mongoose.connection.readyState === 1) {
+      return;
+    }
 
-  if (!mongoConnectionPromise) {
-    mongoConnectionPromise = mongoose
-      .connect(process.env.MONGODB_URI, {
-        serverSelectionTimeoutMS: 10000,
-      })
-      .then(() => {
-        console.log("MongoDB connected successfully.");
-      })
-      .catch((error) => {
-        mongoConnectionPromise = null;
-        console.error("MongoDB connection failed:", error.message);
-        throw error;
-      });
-  }
+    // Reuse an ongoing connection attempt.
+    if (!mongoConnectionPromise) {
+      console.log("Connecting to MongoDB Atlas...");
 
-  return mongoConnectionPromise;
+      mongoConnectionPromise = mongoose
+        .connect(process.env.MONGODB_URI, {
+          serverSelectionTimeoutMS: 10000,
+        })
+        .then(() => {
+          console.log("MongoDB connected successfully.");
+        })
+        .catch((error) => {
+          mongoConnectionPromise = null;
+          throw error;
+        });
+    }
+
+    await mongoConnectionPromise;
+
+  } catch (error) {
+    console.error("MongoDB connection failed:", error.message);
+    throw error;
+  }
 };
 
 // Common middleware.
@@ -57,6 +72,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 // Health-check endpoint.
+
 app.get("/api/health", async (req, res) => {
   try {
     await connectDB();
@@ -67,13 +83,16 @@ app.get("/api/health", async (req, res) => {
       database: "connected",
     });
   } catch (error) {
+    console.error("Health check failed:", error.message);
+
     res.status(503).json({
       success: false,
-      message: "Database connection unavailable.",
+      message: error.message,
       database: "disconnected",
     });
   }
 });
+
 
 // Connect to MongoDB before processing other API requests.
 app.use("/api", async (req, res, next) => {
