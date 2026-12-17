@@ -1,66 +1,153 @@
-// Importing required modules
-import express from 'express';  // Express framework for building the server
-import mongoose from 'mongoose';  // Mongoose for MongoDB database connection and schema management
-import dotenv from 'dotenv';  // dotenv is used to load environment variables from a .env file
-import userRoutes from './routes/user.route.js';  // Importing user-related routes
-import authRoutes from './routes/auth.route.js';  // Importing authentication-related routes
-import postRoutes from './routes/post.route.js';  // Importing post-related routes
-import commentRoutes from './routes/comment.route.js';  // Importing comment-related routes
-import cookieParser from 'cookie-parser';  // Middleware to parse cookies in incoming requests
-import path from 'path';  // Node.js built-in module for handling file and directory paths
+import express from "express";
+import mongoose from "mongoose";
+import dotenv from "dotenv";
+import cookieParser from "cookie-parser";
+import path from "path";
+import { fileURLToPath } from "url";
 
-// Load environment variables from .env file
+import userRoutes from "./routes/user.route.js";
+import authRoutes from "./routes/auth.route.js";
+import postRoutes from "./routes/post.route.js";
+import commentRoutes from "./routes/comment.route.js";
+
+// Load environment variables for local development.
+// On Vercel, environment variables are supplied through Project Settings.
 dotenv.config();
 
-// Connecting to MongoDB database using Mongoose
-mongoose
-  .connect('mongodb+srv://anurag:Abcd1234@blog.3kufuf8.mongodb.net/?retryWrites=true&w=majority&appName=Blog') 
-  .then(() => {
-    console.log('MongoDb is connected');  // Log success message if connection is successful
-  })
-  .catch((err) => {
-    console.log(err);  // Log error if connection fails
-  });
+// Resolve the current file and project directories.
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const projectRoot = path.resolve(__dirname, "..");
 
-// Get the directory name of the current module
-const __dirname = path.resolve();  // `path.resolve()` provides absolute path of the current directory
-
-// Create an instance of Express application
+// Create Express application.
 const app = express();
 
-// Middleware to parse incoming JSON requests
-app.use(express.json());
+// MongoDB connection promise prevents multiple simultaneous connections.
+let mongoConnectionPromise = null;
 
-// Middleware to parse cookies from client requests
+const connectDB = async () => {
+  if (!process.env.MONGODB_URI) {
+    throw new Error("MONGODB_URI environment variable is missing.");
+  }
+
+  if (mongoose.connection.readyState === 1) {
+    return;
+  }
+
+  if (!mongoConnectionPromise) {
+    mongoConnectionPromise = mongoose
+      .connect(process.env.MONGODB_URI, {
+        serverSelectionTimeoutMS: 10000,
+      })
+      .then(() => {
+        console.log("MongoDB connected successfully.");
+      })
+      .catch((error) => {
+        mongoConnectionPromise = null;
+        console.error("MongoDB connection failed:", error.message);
+        throw error;
+      });
+  }
+
+  return mongoConnectionPromise;
+};
+
+// Common middleware.
+app.use(express.json());
 app.use(cookieParser());
 
-// Start the Express server on port 3000
-app.listen(3000, () => {
-  console.log('Server is running on port 3000!');  // Log message when server starts
+// Health-check endpoint.
+app.get("/api/health", async (req, res) => {
+  try {
+    await connectDB();
+
+    res.status(200).json({
+      success: true,
+      message: "Anurag Blog API is running.",
+      database: "connected",
+    });
+  } catch (error) {
+    res.status(503).json({
+      success: false,
+      message: "Database connection unavailable.",
+      database: "disconnected",
+    });
+  }
 });
 
-// Setting up API routes for different functionalities
-app.use('/api/user', userRoutes);  // Route handling user-related requests (e.g., profile, settings)
-app.use('/api/auth', authRoutes);  // Route handling authentication (e.g., login, signup)
-app.use('/api/post', postRoutes);  // Route handling posts (e.g., create, read, update, delete posts)
-app.use('/api/comment', commentRoutes);  // Route handling comments (e.g., add, delete, fetch comments)
-
-// Serving the frontend (React/Vue/Angular) build files from the `client/dist` directory
-app.use(express.static(path.join(__dirname, '/client/dist')));
-
-// Handle all routes that are not explicitly defined (i.e., frontend routes)
-// This serves the main `index.html` file for frontend single-page applications (SPA)
-app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'client', 'dist', 'index.html'));
+// Connect to MongoDB before processing other API requests.
+app.use("/api", async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    res.status(503).json({
+      success: false,
+      message: "Database connection unavailable.",
+    });
+  }
 });
 
-// Global error-handling middleware
-app.use((err, req, res, next) => {
-  const statusCode = err.statusCode || 500;  // If the error has a statusCode, use it; otherwise, default to 500
-  const message = err.message || 'Internal Server Error';  // Default error message
-  res.status(statusCode).json({  // Sending JSON response with error details
+// API routes.
+app.use("/api/user", userRoutes);
+app.use("/api/auth", authRoutes);
+app.use("/api/post", postRoutes);
+app.use("/api/comment", commentRoutes);
+
+// Local development: serve the React frontend build.
+// Vercel should serve frontend static assets separately.
+if (process.env.VERCEL !== "1") {
+  const clientDistPath = path.join(projectRoot, "client", "dist");
+
+  app.use(express.static(clientDistPath));
+
+  // SPA fallback for local frontend routes.
+  app.get(/.*/, (req, res, next) => {
+    if (req.path.startsWith("/api/")) {
+      return next();
+    }
+
+    res.sendFile(
+      path.join(clientDistPath, "index.html"),
+      (error) => {
+        if (error) {
+          next(error);
+        }
+      }
+    );
+  });
+}
+
+// Handle unknown API routes.
+app.use("/api", (req, res) => {
+  res.status(404).json({
     success: false,
-    statusCode,
-    message,
+    message: `API route not found: ${req.originalUrl}`,
   });
 });
+
+// Global error-handling middleware.
+app.use((err, req, res, next) => {
+  console.error("Server error:", err.message);
+
+  const statusCode = err.statusCode || 500;
+
+  res.status(statusCode).json({
+    success: false,
+    statusCode,
+    message: err.message || "Internal Server Error",
+  });
+});
+
+// Local development only.
+// Vercel imports the exported Express application.
+if (process.env.VERCEL !== "1") {
+  const PORT = process.env.PORT || 3000;
+
+  app.listen(PORT, () => {
+    console.log(`Server is running on port ${PORT}!`);
+  });
+}
+
+// Export Express app for Vercel.
+export default app;
