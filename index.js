@@ -1,5 +1,5 @@
 import express from 'express';
-import apiApp from './api/index.js';
+import apiApp from './server/index.js';
 
 const app = express();
 
