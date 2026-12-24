@@ -1,121 +1,142 @@
-import User from '../models/user.model.js'; // Import the User model
-import bcryptjs from 'bcryptjs'; // Import bcryptjs for password hashing
-import { errorHandler } from '../utils/error.js'; // Import custom error handler
-import jwt from 'jsonwebtoken'; // Import jsonwebtoken for creating JWT tokens
 
-// Signup function to handle user registration
-export const signup = async (req, res, next) => {
-  const { username, email, password } = req.body; // Extract username, email, and password from request body
+import User from '../models/user.model.js';
+import bcryptjs from 'bcryptjs';
+import { errorHandler } from '../utils/error.js';
+import jwt from 'jsonwebtoken';
 
-  // Check if any of the fields are missing or empty
-  if (
-    !username ||
-    !email ||     
-    !password ||
-    username === '' ||
-    email === '' ||
-    password === ''
-  ) {
-    next(errorHandler(400, 'All fields are required')); // If any field is missing, pass an error to the error handler
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production' || process.env.VERCEL === '1',
+  sameSite: 'lax',
+  path: '/',
+};
+
+const createToken = (user) => {
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET is not configured.');
   }
 
-  const hashedPassword = bcryptjs.hashSync(password, 10); // Hash the password using bcryptjs
+  return jwt.sign(
+    { id: user._id, isAdmin: user.isAdmin },
+    process.env.JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+};
 
-  // Create a new User object with the provided data
-  const newUser = new User({
-    username,
-    email,
-    password: hashedPassword,
-  });
+export const signup = async (req, res, next) => {
+  const { username, email, password } = req.body;
+
+  if (
+    !username ||
+    !email ||
+    !password ||
+    username.trim() === '' ||
+    email.trim() === '' ||
+    password === ''
+  ) {
+    return next(errorHandler(400, 'All fields are required'));
+  }
 
   try {
-    await newUser.save(); // Save the new user to the database
-    res.json('Signup successful'); // Send a success response
+    const existingUser = await User.findOne({ email });
+
+    if (existingUser) {
+      return next(errorHandler(409, 'Email is already registered'));
+    }
+
+    const hashedPassword = bcryptjs.hashSync(password, 10);
+
+    const newUser = new User({
+      username,
+      email,
+      password: hashedPassword,
+    });
+
+    await newUser.save();
+
+    res.status(201).json('Signup successful');
   } catch (error) {
-    next(error); // Pass any errors to the error handler
+    next(error);
   }
 };
 
-// Signin function to handle user login
 export const signin = async (req, res, next) => {
-  const { email, password } = req.body; // Extract email and password from request body
+  const { email, password } = req.body;
 
-  // Check if any of the fields are missing or empty
   if (!email || !password || email === '' || password === '') {
-    next(errorHandler(400, 'All fields are required')); // If any field is missing, pass an error to the error handler
+    return next(errorHandler(400, 'All fields are required'));
   }
 
   try {
-    const validUser = await User.findOne({ email }); // Find the user by email in the database
-    if (!validUser) {
-      return next(errorHandler(404, 'User not found')); // If user is not found, return a 404 error
-    }
-    const validPassword = bcryptjs.compareSync(password, validUser.password); // Compare the provided password with the stored hashed password
-    if (!validPassword) {
-      return next(errorHandler(400, 'Invalid password')); // If password is invalid, return a 400 error
-    }
-    const token = jwt.sign(
-      { id: validUser._id, isAdmin: validUser.isAdmin }, // Create a JWT token with the user's ID and admin status
-      'AnuragBlog'
-    );
+    const validUser = await User.findOne({ email });
 
-    const { password: pass, ...rest } = validUser._doc; // Exclude the password from the user data
+    if (!validUser) {
+      return next(errorHandler(404, 'User not found'));
+    }
+
+    const validPassword = bcryptjs.compareSync(password, validUser.password);
+
+    if (!validPassword) {
+      return next(errorHandler(400, 'Invalid password'));
+    }
+
+    const token = createToken(validUser);
+    const { password: pass, ...rest } = validUser._doc;
 
     res
       .status(200)
-      .cookie('access_token', token, {
-        httpOnly: true, // Send the token as an HTTP-only cookie
-      })
-      .json(rest); // Send the user data (excluding the password) as a JSON response
+      .cookie('access_token', token, cookieOptions)
+      .json(rest);
   } catch (error) {
-    next(error); // Pass any errors to the error handler
+    next(error);
   }
 };
 
-// Google function to handle user login/signup via Google
 export const google = async (req, res, next) => {
-  const { email, name, googlePhotoUrl } = req.body; // Extract email, name, and googlePhotoUrl from request body
+  const { email, name, googlePhotoUrl } = req.body;
+
+  if (!email || !name) {
+    return next(errorHandler(400, 'Google account details are missing'));
+  }
+
   try {
-    const user = await User.findOne({ email }); // Find the user by email in the database
+    const user = await User.findOne({ email });
+
     if (user) {
-      const token = jwt.sign(
-        { id: user._id, isAdmin: user.isAdmin }, // Create a JWT token with the user's ID and admin status
-        'AnuragBlog'
-       );
-      const { password, ...rest } = user._doc; // Exclude the password from the user data
-      res
+      const token = createToken(user);
+      const { password, ...rest } = user._doc;
+
+      return res
         .status(200)
-        .cookie('access_token', token, {
-          httpOnly: true, // Send the token as an HTTP-only cookie
-        })
-        .json(rest); // Send the user data (excluding the password) as a JSON response
-    } else {
-      const generatedPassword =
-        Math.random().toString(36).slice(-8) +
-        Math.random().toString(36).slice(-8); // Generate a random password
-      const hashedPassword = bcryptjs.hashSync(generatedPassword, 10); // Hash the generated password
-      const newUser = new User({
-        username:
-          name.toLowerCase().split(' ').join('') +
-          Math.random().toString(9).slice(-4), // Create a unique username
-        email,
-        password: hashedPassword,
-        profilePicture: googlePhotoUrl, // Set the profile picture from Google
-      });
-      await newUser.save(); // Save the new user to the database
-      const token = jwt.sign(
-        { id: newUser._id, isAdmin: newUser.isAdmin }, // Create a JWT token with the new user's ID and admin status
-        'AnuragBlog'
-      );
-      const { password, ...rest } = newUser._doc; // Exclude the password from the new user data
-      res
-        .status(200)
-        .cookie('access_token', token, {
-          httpOnly: true, // Send the token as an HTTP-only cookie
-        })
-        .json(rest); // Send the new user data (excluding the password) as a JSON response
+        .cookie('access_token', token, cookieOptions)
+        .json(rest);
     }
+
+    const generatedPassword =
+      Math.random().toString(36).slice(-8) +
+      Math.random().toString(36).slice(-8);
+
+    const hashedPassword = bcryptjs.hashSync(generatedPassword, 10);
+
+    const newUser = new User({
+      username:
+        name.toLowerCase().split(' ').join('') +
+        Math.random().toString(9).slice(-4),
+      email,
+      password: hashedPassword,
+      profilePicture: googlePhotoUrl,
+    });
+
+    await newUser.save();
+
+    const token = createToken(newUser);
+    const { password, ...rest } = newUser._doc;
+
+    return res
+      .status(200)
+      .cookie('access_token', token, cookieOptions)
+      .json(rest);
   } catch (error) {
-    next(error); // Pass any errors to the error handler
+    next(error);
   }
 };

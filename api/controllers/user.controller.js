@@ -73,7 +73,13 @@ export const deleteUser = async (req, res, next) => {
 export const signout = (req, res, next) => {
   try {
     res
-      .clearCookie('access_token') // Clear the access token cookie
+      // .clearCookie('access_token') // Clear the access token cookie
+      .clearCookie('access_token', {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production' || process.env.VERCEL === '1',
+  sameSite: 'lax',
+  path: '/',
+})
       .status(200) // Set the status code to 200
       .json('User has been signed out'); // Send a success message as a JSON response
   } catch (error) {
