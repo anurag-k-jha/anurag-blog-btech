@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'; // React hooks for state and side e
 import { FaThumbsUp } from 'react-icons/fa'; // FontAwesome thumbs-up icon
 import { useSelector } from 'react-redux'; // For accessing Redux state
 import { Button, Textarea } from 'flowbite-react'; // UI components from Flowbite
-import { set } from 'mongoose'; // (Unused import, can be removed)
 
 export default function Comment({ comment, onLike, onEdit, onDelete }) {
   // State to store user data
