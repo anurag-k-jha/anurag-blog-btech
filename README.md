@@ -129,7 +129,7 @@ Add any additional environment variables required by your enabled project featur
 
 ## Deployment
 
-Deployment website URL = anurag-blog-backend-two.vercel.app
+Deployment website URL = https://laundry-slot-pearl.vercel.app/
 
 ## Author
 
