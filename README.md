@@ -129,7 +129,7 @@ Add any additional environment variables required by your enabled project featur
 
 ## Deployment
 
-Deployment configuration and the production website URL will be added after successful deployment and verification.
+Deployment website URL = anurag-blog-backend-two.vercel.app
 
 ## Author
 
